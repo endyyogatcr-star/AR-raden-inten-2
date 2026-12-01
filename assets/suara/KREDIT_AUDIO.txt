@@ -1,0 +1,20 @@
+TATA SUARA JEJAK RAJABASA
+
+Audio disintesis khusus untuk proyek ini. Suasana dan efek bersifat ilustratif. Seluruh suara berasal dari sintesis bunyi dan pengolahan derau dalam buat_suara.py. Tidak ada sampel rekaman pihak ketiga.
+
+Adegan 1 • Di kaki Rajabasa
+Latar angin pegunungan, air dan serangga. Efek pembuka berupa daun yang bergesek dan burung bersahutan.
+
+Adegan 2 • Pemimpin di usia enam belas
+Latar perkampungan dengan suara tenun, bambu dan percakapan samar. Efek pembuka berupa gesekan serat dan tiga aksen kayu.
+
+Adegan 3 • Saat Ketimbang jatuh
+Latar suasana konflik menggabungkan genderang kulit, derap langkah, kerumunan samar dan gemuruh jauh. Efek pembuka berupa pukulan genderang dan gema benturan berat.
+
+Adegan 4 • Seusai jatuhnya benteng
+Latar hutan yang lebih senyap dengan serangga, angin dan gemuruh sayup. Efek pembuka berupa langkah kaki melewati dedaunan.
+
+Adegan 5 • Apa yang kita ingat?
+Latar renungan dengan bunyi burung dan gong yang berjarak. Efek pembuka berupa gong yang meluruh.
+
+Lima berkas latar memiliki durasi 26 detik per putaran. Lima berkas efek diputar satu kali setiap kali memulai adegan. Generator memakai Python, NumPy, SciPy dan FFmpeg. Narasi tersedia terpisah di aset situs.

@@ -1,0 +1,6 @@
+Jejak Rajabasa — Aset diorama
+Relief gunung, perkampungan, palisade, vegetasi, jalan hutan, monumen, alas dan tekstur lingkungan dirancang untuk proyek ini. Lanskap dan bangunan merupakan interpretasi artistik.
+Figur Raden Inten II adalah interpretasi visual. Bentuk dasar anatomi dan morph berasal dari MakeHuman Community (CC0 1.0). Bentuk pose, mata, busana, ikat kepala dan tekstur kain disusun untuk figur ini.
+Sumber basis anatomi: https://github.com/makehumancommunity/makehuman
+Sumber morph: https://github.com/makehumancommunity/mpfb2
+Pemberitahuan CC0 tersedia di vendor/LICENSE-MakeHuman.txt.

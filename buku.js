@@ -31,6 +31,37 @@ function updateQuiz() {
   field.append(feedback);
   box.append(field);
 }
+// Mode baca juga bisa dipakai langsung dari ZIP setelah diekstrak, tanpa server.
+const latarBaca = isAR ? null : new Audio();
+const efekBaca = isAR ? null : new Audio();
+function mulaiAudioBaca() {
+  $('audio').play().catch(() => {});
+}
+if (!isAR) {
+  const suara = $('audio');
+  latarBaca.loop = true; latarBaca.volume = .22; efekBaca.volume = .30;
+  let lastSfx = '';
+  suara.addEventListener('play', () => {
+    const key = String(active + 1);
+    if (latarBaca.dataset.scene !== key) {
+      latarBaca.dataset.scene = key;
+      latarBaca.src = 'assets/suara/latar-' + key + '.mp3';
+      efekBaca.src = 'assets/suara/sfx-' + key + '.mp3';
+      lastSfx = '';
+    }
+    latarBaca.play().catch(() => {});
+    if (lastSfx !== key || suara.currentTime < .20) {
+      lastSfx = key; efekBaca.currentTime = 0; efekBaca.play().catch(() => {});
+    }
+  });
+  suara.addEventListener('pause', () => { latarBaca.pause(); efekBaca.pause(); });
+  suara.addEventListener('volumechange', () => {
+    latarBaca.muted = efekBaca.muted = suara.muted;
+    latarBaca.volume = .22 * suara.volume; efekBaca.volume = .30 * suara.volume;
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) suara.pause(); });
+  window.addEventListener('pagehide', () => { suara.pause(); latarBaca.pause(); efekBaca.pause(); });
+}
 function setPage(index, focus = false) {
   active = index;
   const s = KISAH[index];
@@ -41,8 +72,11 @@ function setPage(index, focus = false) {
   $('aksi').textContent = s.action;
   $('isi-rincian').textContent = s.detail;
   $('rincian').open = false;
-  $('audio').pause();
-  $('audio').src = 'assets/narasi-' + (index + 1) + '.mp3';
+  if (!isAR) {
+    $('audio').pause();
+    $('audio').src = 'assets/narasi-' + (index + 1) + '.mp3';
+    if (focus) mulaiAudioBaca();
+  }
   $('mundur').disabled = index === 0;
   $('maju').textContent = index === 4 ? 'Ulangi cerita' : 'Lanjut';
   const progress = document.querySelector('.progress');
@@ -62,6 +96,7 @@ function setPage(index, focus = false) {
     $('gambar').src = 'assets/' + s.image;
     $('gambar').alt = s.alt;
     $('alih-ar').href = 'ar.html?adegan=' + (index + 1);
+    $('alih-studio').href = 'ar.html?mode=studio&adegan=' + (index + 1);
   }
   if (location.protocol !== 'file:') {
     const url = new URL(location.href);

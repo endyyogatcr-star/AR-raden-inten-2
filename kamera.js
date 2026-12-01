@@ -1,94 +1,217 @@
 'use strict';
 (() => {
-  const button=document.getElementById('nyalakan');
-  const setup=document.getElementById('setup');
-  const stage=document.getElementById('panggung');
-  const state=document.getElementById('status');
-  const message=document.getElementById('pesan');
-  const stop=document.getElementById('matikan');
-  let scene, anchor, obj, ready=false, tracked=false, generation=0, timer, started=false, failed=false;
-  const texCache = new Map();
+  const host=$('panggung'), shell=$('theatre'), hud=$('hud'), setup=$('setup'), dialog=$('detail');
+  const message=t=>{ if($('pesan').textContent!==t)$('pesan').textContent=t; };
+  const audio = new TataSuara(state=>{
+    $('izin-suara').hidden=state!=='blocked' && state!=='unavailable';
+    $('izin-suara').textContent=state==='unavailable'?'Muat ulang suara adegan':'Ketuk untuk mengaktifkan suara';
+  });
+  let mode,engaged=false,ready=false,tracked=false, AR,anchor,renderer,world,camera,frame,stage,turn,object;
+  let canvasGallery;
+  let modelRequest,modelSerial=0,runtimeSerial=0,raf,timer,lostTimer,viewYaw=0,elevation=.47,zoom=1,notice='',inScene=false;
+  const scripts=new Map();
   function script(src) {
-    return new Promise((resolve,reject)=>{
-      const el=document.createElement('script');el.src=src;el.onload=resolve;el.onerror=reject;document.head.append(el);
-    });
+    if(!scripts.has(src)) scripts.set(src,new Promise((resolve,reject)=>{
+      const el=document.createElement('script');el.src=src;el.onload=resolve;el.onerror=()=>{scripts.delete(src);reject(Error(src));};document.head.append(el);
+    }));
+    return scripts.get(src);
   }
-  function release() {
-    clearTimeout(timer);
-    try { const sys=scene?.systems?.['mindar-image-system']; if (sys?.controller && sys.video?.srcObject) sys.stop(); } catch (_) {}
-    stage.querySelectorAll('video').forEach(v=>v.srcObject?.getTracks().forEach(t=>t.stop()));
+  function controls() {
+    $('ganti-mode').textContent=mode==='ar'?'Mode 3D':'Mode kamera';
+    $('buka-detail').textContent=active===4?'Narasi & kuis':'Baca narasi';
+    $('zoom').textContent = zoom>1 ? 'Ukuran awal':'Perbesar';
+    $('judul-detail').textContent=KISAH[active].title;
+    $('mute').textContent=audio.muted?'Suara mati':'Suara aktif';
+    $('mute').setAttribute('aria-pressed',String(audio.muted));
+    $('expand').hidden=!document.fullscreenEnabled&&!document.webkitFullscreenEnabled;
+    $('expand').textContent=document.fullscreenElement||document.webkitFullscreenElement?'Perkecil layar':'Layar penuh';
   }
-  function showError(text) {
-    failed=true;ready=false; release();
-    setup.hidden=false; state.hidden=stop.hidden=true;
-    document.getElementById('petunjuk').textContent=text;
-    button.textContent='Coba lagi';button.disabled=false;
-    button.onclick=()=>location.reload();
+  function synchronize() {
+    if(!engaged)return;
+    const visible=mode==='studio'||tracked;
+    const audible=ready&&!!object&&visible&&!document.hidden;
+    if(audible&&!inScene){ inScene=true;audio.play(); }
+    if(!audible&&inScene){ inScene=false;audio.hold(); }
+    $('aim').hidden=mode!=='ar'||tracked||!ready;
+    if(notice)message(notice);
+    else if(!ready)message(mode==='ar'?'Menyiapkan kamera…':'Menyiapkan ruang 3D…');
+    else if(!object)message('Memuat model 3D…');
+    else if(!visible)message('Arahkan kamera ke seluruh ilustrasi kartu.');
+    else message(mode==='ar'?'Kartu terbaca · Geser untuk memutar':'Geser untuk memutar model');
+  }
+  function resizeStudio() {
+    if(canvasGallery){canvasGallery.view(viewYaw,elevation,zoom);return;}
+    if(!renderer||mode!=='studio')return;
+    const w=host.clientWidth,h=host.clientHeight;
+    if(!w||!h)return;
+    renderer.setSize(w,h,false);
+    const top=document.querySelector('.hud-top').offsetHeight,lower=document.querySelector('.scene-bar').offsetHeight;
+    const usable=Math.min(.87,Math.max(.43,(h-top-lower)/h));
+    camera.aspect=w/h;
+    const half=Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(camera.aspect*.93,usable));
+    const radius=object?.userData.radius||1.25;
+    const d=(radius*1.035)/Math.sin(half)/zoom;
+    const cy=(object?.userData.height||1)*.48;
+    camera.position.set(0,cy+d*Math.sin(elevation),d*Math.cos(elevation));
+    camera.lookAt(0,cy,0);
+    camera.setViewOffset(w,h,0,Math.round((lower-top)*.5),w,h);
+    camera.updateProjectionMatrix();
+  }
+  function transform() {
+    if(turn){turn.rotation.y=canvasGallery?0:viewYaw;if(mode==='ar')turn.scale.setScalar(.48*zoom);}
+    resizeStudio();controls();
   }
   function clearModel() {
-    if(!obj)return;
-    anchor.object3D.remove(obj);
-    obj.traverse(el=>{el.geometry?.dispose(); el.material?.dispose();});obj=null;
+    if(canvasGallery)canvasGallery.clear();
+    if (object) {turn?.remove(object);Pameran.dispose(object);object=null;}
   }
-  async function updateModel() {
-    if(!ready)return;
-    const rev=++generation, n=active, T=AFRAME.THREE;
-    const path='assets/'+KISAH[n].image;
+  async function showModel() {
+    const serial=++modelSerial;modelRequest?.abort();modelRequest=new AbortController();
+    clearModel();inScene=false;audio.select(active);notice='';
+    viewYaw=Pameran.initialYaw[active];zoom=1;elevation=active===1?.19:.48;transform();synchronize();
+    if(!turn)return;
     try {
-      if(!texCache.has(path))texCache.set(path,new T.TextureLoader().loadAsync(path));
-      const tex=await texCache.get(path);
-      if(rev!==generation||!ready)return;
-      tex.colorSpace=T.SRGBColorSpace;
-      clearModel();obj=window.buatDiorama(T,n,tex);anchor.object3D.add(obj);
-    } catch (_) {showError('Ilustrasi adegan gagal dimuat. Muat ulang kamera atau lanjutkan di mode baca.');}
+      const result=await Pameran.load(AFRAME.THREE,active,modelRequest.signal);
+      if(serial!==modelSerial||!engaged){Pameran.dispose(result);return;}
+      object=result;turn.add(object);if(canvasGallery)canvasGallery.setModel(object);transform();synchronize();
+    } catch(e) {
+      if(e.name==='AbortError'||serial!==modelSerial)return;
+      notice='Model belum termuat. Ketuk Coba muat model.';synchronize();$('muat-ulang').hidden=false;
+    }
   }
-  function tracking(found) {
-    tracked=found;
-    message.textContent=found?'Kartu terbaca · Ketuk diorama untuk detail':'Arahkan kamera ke seluruh gambar pada kartu.';
+  function studio() {
+    const T=AFRAME.THREE;
+    try { renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'}); }
+    catch (_) {
+      canvasGallery=new GaleriKanvas(host);turn=new T.Group();ready=true;showModel();return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));renderer.outputColorSpace=T.SRGBColorSpace;
+    renderer.setClearColor(0x000000,0);host.append(renderer.domElement);
+    world=new T.Scene();camera=new T.PerspectiveCamera(36,1,.02,80);
+    Pameran.lighting(T,world);turn=new T.Group();world.add(turn,Pameran.pedestalShadow(T));
+    ready=true;resizeStudio();
+    function render(){if(mode!=='studio')return;raf=requestAnimationFrame(render);if(!document.hidden)renderer.render(world,camera);}
+    render();showModel();
   }
-  function createScene() {
-    scene=document.createElement('a-scene');
-    scene.setAttribute('embedded','');
-    scene.setAttribute('mindar-image','imageTargetSrc: assets/kartu.mind; autoStart: false; maxTrack: 1; uiLoading: no; uiScanning: no; uiError: no');
-    scene.setAttribute('renderer','alpha: true; antialias: true; colorManagement: true');
-    scene.setAttribute('vr-mode-ui','enabled: false');
-    scene.setAttribute('xr-mode-ui','enabled: false');
-    scene.setAttribute('device-orientation-permission-ui','enabled: false');
-    scene.innerHTML='<a-camera position="0 0 0" look-controls="enabled:false" wasd-controls="enabled:false"></a-camera><a-entity light="type: ambient; intensity: 1.6"></a-entity><a-entity light="type: directional; intensity: 2.1" position="1 2 3"></a-entity><a-entity id="target" mindar-image-target="targetIndex: 0"></a-entity>';
-    anchor=scene.querySelector('#target');
-    anchor.addEventListener('targetFound',()=>tracking(true));
-    anchor.addEventListener('targetLost',()=>tracking(false));
-    scene.addEventListener('arReady',()=>{
-      if(failed){release();return;}
-      clearTimeout(timer);ready=true;setup.hidden=true;state.hidden=stop.hidden=false;
-      tracking(false);updateModel();
-    });
-    scene.addEventListener('arError',()=>showError('Kamera belum dapat dibuka. Izinkan akses kamera di browser, periksa apakah kamera sedang dipakai, lalu coba lagi.'));
-    scene.addEventListener('renderstart',()=>scene.systems['mindar-image-system'].start(),{once:true});
-    stage.append(scene);
+  function tracking(value) {
+    clearTimeout(lostTimer);
+    if(value){tracked=true;synchronize();return;}
+    // Gaps of a few tracking frames must not repeatedly start the narration.
+    lostTimer=setTimeout(()=>{tracked=false;synchronize();},350);
   }
-  stage.addEventListener('click',ev=>{
-    if(!ready||!tracked||!obj)return;
-    const T=AFRAME.THREE,r=stage.getBoundingClientRect(),ray=new T.Raycaster();
-    ray.setFromCamera(new T.Vector2(2*(ev.clientX-r.left)/r.width-1,1-2*(ev.clientY-r.top)/r.height),scene.camera);
-    if(ray.intersectObject(obj,true).length)document.getElementById('rincian').open=true;
-  });
-  button.onclick=async()=>{
-    if(started)return;
-    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||location.protocol==='file:'){
-      document.getElementById('petunjuk').textContent='Untuk kamera, buka situs melalui HTTPS di HP atau localhost di komputer. Mode baca tetap bisa dibuka dari berkas.';
+  function buildAR() {
+    const T=AFRAME.THREE;
+    AR=document.createElement('a-scene');
+    for(const [key,value] of Object.entries({
+      embedded:'','mindar-image':'imageTargetSrc: assets/kartu.mind; autoStart: false; maxTrack: 1; uiLoading: no; uiScanning: no; uiError: no',
+      renderer:'alpha: true; antialias: true; colorManagement: true; maxCanvasWidth: 1536; maxCanvasHeight: 1536',
+      'vr-mode-ui':'enabled: false','xr-mode-ui':'enabled: false','device-orientation-permission-ui':'enabled: false',
+    }))AR.setAttribute(key,value);
+    AR.innerHTML='<a-camera position="0 0 0" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera><a-entity id="target" mindar-image-target="targetIndex: 0"></a-entity>';
+    anchor=AR.querySelector('#target');
+    anchor.addEventListener('targetFound',()=>tracking(true));anchor.addEventListener('targetLost',()=>tracking(false));
+    AR.addEventListener('arReady',()=>{
+      if(!engaged)return;
+      clearTimeout(timer);ready=true;
+      frame=new T.Group();frame.rotation.x=Math.PI*.39;anchor.object3D.add(frame);
+      turn=new T.Group();frame.add(turn);Pameran.lighting(T,frame);
+      showModel();
+    },{once:true});
+    AR.addEventListener('arError',()=>fail('Kamera belum dapat diakses. Periksa izin kamera di browser, atau pilih Jelajah 3D tanpa kamera.'));
+    AR.addEventListener('renderstart',()=>{if(engaged)AR.systems['mindar-image-system'].start();},{once:true});
+    host.append(AR);
+  }
+  function release() {
+    engaged=false;ready=false;tracked=false;inScene=false;runtimeSerial++;modelSerial++;modelRequest?.abort();
+    clearTimeout(lostTimer);clearTimeout(timer);cancelAnimationFrame(raf);audio.hold();
+    host.querySelectorAll('video').forEach(v=>v.srcObject?.getTracks().forEach(t=>t.stop()));
+    const sys=AR?.systems?.['mindar-image-system'];
+    if(sys?.controller && sys?.video?.srcObject){try{sys.stop();}catch(_){}}
+    clearModel();
+    if(canvasGallery){canvasGallery.dispose();canvasGallery=null;}
+    if(renderer){Pameran.dispose(world);renderer.dispose();renderer.forceContextLoss();renderer=null;}
+  }
+  function fail(t) {
+    if(!engaged)return;
+    release();$('petunjuk').textContent=t;hud.hidden=true;setup.hidden=false;
+    $('nyalakan').disabled=false;$('studio').disabled=false;
+    // A fresh document also releases any late MindAR permission callback / WebGL context.
+    if(AR){$('nyalakan').onclick=()=>location.reload();$('studio').onclick=()=>goMode('studio');}
+  }
+  function goMode(next) {
+    release();
+    const url=new URL('ar.html',location.href);url.searchParams.set('mode',next);url.searchParams.set('adegan',String(active+1));location.href=url.href;
+  }
+  async function start(target) {
+    if(engaged)return;
+    if(location.protocol==='file:' || (target==='ar'&&(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia))){
+      $('petunjuk').textContent=location.protocol==='file:'?'Untuk memuat model, buka situs HTTPS atau localhost. Mode baca tersedia langsung dari berkas lokal.':'Kamera memerlukan HTTPS dan izin browser. Mode 3D dapat dibuka tanpa kamera.';
       return;
     }
-    started=true;button.disabled=true;button.textContent='Menyiapkan kamera…';
+    audio.unlock().catch(()=>{});mode=target;engaged=true;inScene=false;ready=false;tracked=false;
+    const token=++runtimeSerial;
+    shell.classList.toggle('studio',mode==='studio');hud.hidden=false;setup.hidden=true;notice='';controls();synchronize();
     try {
       await script('vendor/aframe.min.js');
+      if(token!==runtimeSerial)return;
+      if(mode==='studio'){studio();return;}
+      const probe=document.createElement('canvas').getContext('webgl2');
+      if(!probe){fail('Perangkat ini belum menyediakan WebGL untuk pelacakan kamera. Pilih Jelajah 3D tanpa kamera untuk memutar model dan mendengar ceritanya.');return;}
+      probe.getExtension('WEBGL_lose_context')?.loseContext();
       await script('vendor/mindar-image-aframe.prod.js');
-      timer=setTimeout(()=>showError('Kamera belum siap. Periksa izin kamera dan dukungan WebGL, lalu muat ulang atau gunakan mode baca.'),60000);
-      createScene();
-    } catch(_) {showError('Komponen AR gagal dimuat. Muat ulang atau buka mode baca.');}
-  };
-  stop.onclick=()=>{release();location.reload();};
+      if(token!==runtimeSerial)return;
+      timer=setTimeout(()=>fail('Kamera belum siap. Periksa izin kamera, lalu coba lagi atau buka ruang 3D.'),65000);
+      buildAR();
+    } catch(_) {fail('Mesin 3D belum dapat dimuat. Periksa koneksi atau dukungan WebGL pada browser.');}
+  }
+  const retry=document.createElement('button');retry.id='muat-ulang';retry.textContent='Coba muat model';retry.hidden=true;
+  retry.onclick=()=>{retry.hidden=true;showModel();};document.querySelector('.utility').append(retry);
+  const touch=new Map();let pinch=null,dragged=false,down;
+  host.addEventListener('pointerdown',e=>{
+    if(!engaged)return;host.setPointerCapture(e.pointerId);touch.set(e.pointerId,[e.clientX,e.clientY]);
+    if(touch.size===1){dragged=false;down=[e.clientX,e.clientY];}
+    if(touch.size===2){dragged=true;const [a,b]=[...touch.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:zoom};}
+  });
+  host.addEventListener('pointermove',e=>{
+    const old=touch.get(e.pointerId);if(!old)return;
+    touch.set(e.pointerId,[e.clientX,e.clientY]);
+    if(touch.size===2&&pinch){const [a,b]=[...touch.values()];zoom=Math.max(.75,Math.min(1.8,pinch.z*Math.hypot(a[0]-b[0],a[1]-b[1])/Math.max(1,pinch.d)));}
+    else if(touch.size===1){viewYaw+=(e.clientX-old[0])*.012;if(mode==='studio')elevation=Math.max(.08,Math.min(1.24,elevation+(e.clientY-old[1])*.006));if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)dragged=true;}
+    transform();
+  });
+  host.addEventListener('pointerup',e=>{
+    if(touch.size===1&&!dragged&&object&&canvasGallery){openDetail();}
+    else if(touch.size===1&&!dragged&&object&&(mode==='studio'||tracked)){
+      const T=AFRAME.THREE,cam=mode==='ar'?AR.camera:camera,ray=new T.Raycaster(),rect=host.getBoundingClientRect();
+      ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},cam);
+      if(ray.intersectObject(object,true).length)openDetail();
+    }
+    touch.delete(e.pointerId);pinch=null;
+  });
+  host.addEventListener('pointercancel',e=>{touch.delete(e.pointerId);pinch=null;});
+  function openDetail(){if(!dialog.open)dialog.showModal();}
+  $('buka-detail').onclick=openDetail;$('tutup-detail').onclick=()=>dialog.close();
+  $('nyalakan').onclick=()=>start('ar');$('studio').onclick=()=>start('studio');
+  $('ganti-mode').onclick=()=>goMode(mode==='ar'?'studio':'ar');
+  $('zoom').onclick=()=>{zoom=zoom>1?1:1.42;transform();};
+  $('izin-suara').onclick=()=>{audio.unlock().catch(()=>{});if(inScene)audio.replay();};
+  $('ulang-suara').onclick=()=>{audio.unlock().catch(()=>{});if(inScene)audio.replay();};
+  $('mute').onclick=()=>{audio.unlock().catch(()=>{});audio.setMuted(!audio.muted);controls();};
+  $('expand').onclick=async()=>{try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else if(document.webkitFullscreenElement)document.webkitExitFullscreen();
+    else if(shell.requestFullscreen)await shell.requestFullscreen();else shell.webkitRequestFullscreen?.();
+  }catch(_){message('Tampilan kamera sudah menggunakan seluruh halaman.');}};
+  for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,controls);
+  document.addEventListener('ganti-adegan',()=>{retry.hidden=true;controls();if(engaged&&ready)showModel();});
+  document.addEventListener('visibilitychange',synchronize);
+  window.addEventListener('resize',resizeStudio);
   window.addEventListener('pagehide',release);
-  window.addEventListener('pageshow',e=>{if(e.persisted&&started)location.reload();});
-  document.addEventListener('ganti-adegan',updateModel);
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+  if(params.get('mode')==='studio'){
+    $('petunjuk').textContent='Putar dan perbesar setiap diorama dengan jari. Ketuk Jelajah 3D untuk memulai cerita dengan suara.';
+    document.querySelector('.intro-buttons').prepend($('studio'));
+    $('studio').className='btn warm';$('nyalakan').className='btn outline';
+  }
+  controls();
 })();

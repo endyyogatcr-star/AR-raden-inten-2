@@ -1,4 +1,31 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17382f"><title>Kamera AR · Jejak Rajabasa</title><link rel="stylesheet" href="gaya.css"><script defer src="cerita.js"></script><script defer src="buku.js"></script><script defer src="diorama.js"></script><script defer src="kamera.js"></script></head>
-<body class="ar-body"><div class="ar-shell"><header class="ar-top"><a class="brand" href="index.html">Jejak Rajabasa</a><a id="alih-baca" href="index.html?adegan=1">Baca tanpa kamera</a></header>
-<main class="ar-main"><section class="stage" aria-label="Tampilan kamera AR"><div class="ar-canvas" id="panggung"></div><div class="setup" id="setup"><img src="assets/kartu.jpg" alt="Gambar pemicu yang perlu dicetak atau ditampilkan di perangkat kedua"><p id="petunjuk" role="status">Siapkan kartu bergambar ini, izinkan kamera, lalu arahkan HP ke seluruh ilustrasi.</p><button class="btn warm" id="nyalakan">Aktifkan kamera</button><a href="kartu.html" target="_blank" rel="noopener">Buka kartu pemindai</a><a id="cadangan" href="index.html?adegan=1">Lanjut tanpa kamera</a></div><p class="status" hidden id="status"><span id="pesan" role="status"></span></p></section>
-<article class="ar-text"><div class="progress"></div><p class="kicker ink" id="bagian"></p><h1 id="judul" tabindex="-1"></h1><p id="periode" class="small"></p><p class="narr" id="narasi"></p><audio controls preload="none" id="audio" aria-label="Narasi adegan"></audio><details id="rincian"><summary id="aksi"></summary><p id="isi-rincian"></p></details><div id="kuis"></div><div class="pager"><button class="btn light" id="mundur">Sebelumnya</button><button class="btn dark" id="maju">Lanjut</button></div><div class="ar-actions"><a href="index.html#sumber">Sumber cerita</a><button hidden id="matikan" class="btn light">Matikan kamera</button></div></article></main></div></body></html>
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#12251e">
+<title>Diorama 3D · Jejak Rajabasa</title>
+<link rel="stylesheet" href="gaya.css"><link rel="stylesheet" href="panggung.css">
+<script defer src="cerita.js"></script><script defer src="suara.js"></script><script defer src="buku.js"></script><script defer src="diorama.js"></script><script defer src="galeri-kanvas.js"></script><script defer src="kamera.js"></script>
+</head><body class="ar-body">
+<main class="theatre" id="theatre" aria-label="Panggung diorama 3D">
+  <div id="panggung" class="viewport" aria-label="Tampilan diorama"></div>
+  <section id="setup" class="intro">
+    <div class="intro-art" role="img" aria-label="Ilustrasi Raden Inten II di lereng Rajabasa"></div>
+    <div class="intro-content"><p class="eyebrow">Jejak Rajabasa</p><h1>Lima adegan<br><em>di Rajabasa.</em></h1>
+    <p id="petunjuk" role="status">Siapkan kartu bergambar di atas meja. Arahkan kamera ke kartu untuk memulai cerita dengan suara.</p>
+    <div class="intro-buttons"><button id="nyalakan" class="btn warm">Mulai kamera &amp; suara</button><button id="studio" class="btn outline">Jelajah 3D tanpa kamera</button></div>
+    <div class="intro-links"><a href="kartu.html" target="_blank" rel="noopener">Lihat kartu AR</a><a id="cadangan" href="index.html">Baca cerita</a></div></div>
+  </section>
+  <div id="hud" hidden>
+    <header class="hud-top"><a class="back-link" href="index.html" aria-label="Keluar ke sampul">‹ <span>Jejak Rajabasa</span></a>
+      <div class="tools"><button id="mute" type="button" aria-pressed="false">Suara aktif</button><button id="expand" hidden type="button">Layar penuh</button></div>
+    </header>
+    <div id="aim" class="aim" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="scene-bar"><p class="tracking"><span id="pesan" role="status">Memuat diorama…</span></p>
+      <div class="controls-card"><div class="progress" aria-label="Kemajuan adegan"></div><div class="scene-header"><div class="caption"><p class="eyebrow" id="bagian"></p><h2 id="judul" tabindex="-1"></h2></div>
+      <nav class="steppers" aria-label="Navigasi adegan"><button id="mundur" aria-label="Adegan sebelumnya">‹</button><button id="maju">Lanjut</button></nav></div>
+      <div class="utility"><button id="buka-detail" aria-haspopup="dialog">Baca narasi</button><button id="ulang-suara">Ulangi narasi</button><button id="zoom">Perbesar</button><button id="ganti-mode">Mode 3D</button></div>
+      <button id="izin-suara" class="restore" hidden>Ketuk untuk mengaktifkan suara</button>
+      </div>
+    </div>
+  </div>
+  <dialog id="detail"><div class="sheet-head"><p class="eyebrow" id="periode"></p><button id="tutup-detail" aria-label="Tutup panel">Tutup</button></div><h2 id="judul-detail"></h2><p id="narasi" class="narr"></p><details id="rincian"><summary id="aksi"></summary><p id="isi-rincian"></p></details><div id="kuis"></div><div class="sheet-links"><a id="alih-baca" href="index.html">Mode baca</a><a href="index.html#sumber">Sumber sejarah</a></div></dialog>
+</main></body></html>
