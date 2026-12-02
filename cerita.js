@@ -41,7 +41,7 @@ window.KISAH = [
     "narration": "Pada tahun 1856, pasukan Belanda memusatkan serangan ke Benteng Ketimbang. Raden Inten II dan para pengikutnya mempertahankan benteng itu. Ketika Belanda akhirnya menguasai Ketimbang, Raden Inten II dan sejumlah pemimpin lain telah berhasil keluar. Benteng telah jatuh. Apa yang terjadi pada perlawanan mereka?",
     "action": "Buka kisah benteng",
     "detail": "Belanda mendapati persediaan makanan di dalam benteng. Catatan ini memberi gambaran tentang kehidupan sehari-hari yang menopang perjuangan di Ketimbang.",
-    "shot": "Gerbang Ketimbang terbuka di tengah pagar kayu berikat. Tampak rumah beratap rumbia, keranjang, dan pepohonan di sekeliling gerbang.",
+    "shot": "Gerbang Ketimbang terbuka di tengah pagar kayu yang sebagian patah dan gosong. Di depannya kini ada dua meriam dengan tumpukan peluru, barikade karung pasir, tombak dan perisai tertancap, bendera merah berkibar, serta api dan asap membubung dari dua titik benteng di atas tanah yang menghitam. Putar diorama perlahan: sesekali terasa getaran halus dentum meriam.",
     "transition": "Pertanyaan pada akhir narasi mengantar penonton ke peristiwa setelah benteng jatuh.",
     "refs": [
       0
@@ -57,7 +57,7 @@ window.KISAH = [
     "narration": "Jatuhnya Ketimbang mengubah jalannya perlawanan. Raden Inten II dan para pengikutnya melanjutkan perjuangan secara gerilya. Beberapa waktu kemudian, pada 5 Oktober 1856, Raden Inten II gugur. Jatuhnya benteng dan gugurnya sang pemimpin adalah dua peristiwa yang berbeda dalam rangkaian sejarah ini.",
     "action": "Bandingkan dua peristiwa",
     "detail": "Pertama, Ketimbang dikuasai Belanda dan perjuangan berlanjut. Kemudian, pada 5 Oktober 1856, Raden Inten II gugur. Tanggal ini mengikuti Ensiklopedia Pahlawan Nasional.",
-    "shot": "Figur pemimpin berdiri di jalur hutan. Dari samping, penonton dapat melihat alur air, bebatuan dan pepohonan di sekitar jalan.",
+    "shot": "Figur pemimpin berdiri di jalur hutan seusai pertempuran. Di sekitarnya kini ada pohon tumbang yang gosong, sisa puing benteng, tenda gerilya, api unggun kecil berasap, tombak bersandar, peti perbekalan dan ransel, serta kabut tipis yang melayang di antara pepohonan. Suasananya hening, tetapi jejak perangnya masih terasa.",
     "transition": "Dari akhir perjalanan tokoh ke cara kita mengingatnya.",
     "refs": [
       0,

@@ -28,6 +28,14 @@ window.Pameran = (() => {
     gltf.scene.scale.multiplyScalar(factor);
     gltf.scene.position.sub(new T.Vector3(middle.x, box.min.y, middle.z).multiplyScalar(factor));
     outer.add(gltf.scene);
+    // Lapisan suasana perang (perang.js) — hanya Scene 3 & 4.
+    // Props dibangun prosedural mengelilingi model asli, tanpa mengubah .glb.
+    if (window.Perang) {
+      try {
+        const perang = window.Perang.buat(T, index);
+        if (perang) outer.add(perang);
+      } catch (_) { /* model utama tetap tampil walau lapisan perang gagal */ }
+    }
     outer.userData.height = size.y * factor;
     outer.userData.radius = size.multiplyScalar(factor).length() / 2;
     return outer;
