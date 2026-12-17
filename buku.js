@@ -12,24 +12,66 @@ function updateQuiz() {
   const box = $('kuis');
   box.replaceChildren();
   if (active !== 4) return;
-  const field = document.createElement('fieldset');
-  field.className = 'quiz';
-  field.append(item('legend', 'Apa yang terjadi setelah Benteng Ketimbang jatuh?'));
-  const feedback = item('p', '');
-  feedback.setAttribute('aria-live', 'polite');
-  const answers = ['Raden Inten II langsung gugur di benteng.', 'Raden Inten II dan pengikutnya melanjutkan perlawanan secara gerilya.', 'Raden Inten II baru dinobatkan sebagai penguasa.'];
-  answers.forEach((answer, n) => {
-    const button = item('button', answer);
-    button.type = 'button';
-    button.setAttribute('aria-pressed', 'false');
-    button.onclick = () => {
-      field.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-      feedback.textContent = ['Coba ingat adegan keempat. Ia berhasil keluar dari Ketimbang. Silakan pilih lagi.', 'Tepat. Setelah Ketimbang jatuh, perjuangan berlanjut secara gerilya.', 'Penobatan berlangsung pada 1850, sebelum peristiwa di Ketimbang. Silakan pilih lagi.'][n];
-    };
-    field.append(button);
+  // Tiga pertanyaan kuis, jawabannya tersebar di adegan 1, 2, dan 4.
+  const soal = [
+    {
+      tanya: 'Di mana Benteng Ketimbang dibangun untuk menjaga tanah Lampung?',
+      pilihan: ['Di kaki Gunung Rajabasa.', 'Di tengah Kota Bandar Lampung.', 'Di seberang Selat Sunda.'],
+      benar: 0,
+      umpan: ['Tepat. Ketimbang berdiri di kaki Rajabasa, di ujung selatan Sumatra.',
+              'Belum tepat. Ingat adegan pertama: benteng itu berada di kaki gunung. Silakan pilih lagi.',
+              'Belum tepat. Benteng itu masih di tanah Lampung. Silakan pilih lagi.'],
+    },
+    {
+      tanya: 'Berapa usia Raden Inten II ketika mulai memimpin perlawanan?',
+      pilihan: ['Dua belas tahun.', 'Enam belas tahun.', 'Dua puluh satu tahun.'],
+      benar: 1,
+      umpan: ['Belum tepat. Ia memang sangat muda, tetapi sedikit lebih tua dari itu. Silakan pilih lagi.',
+              'Tepat. Ia memimpin pada usia enam belas tahun.',
+              'Belum tepat. Ia mulai memimpin jauh lebih muda. Silakan pilih lagi.'],
+    },
+    {
+      tanya: 'Apa yang terjadi setelah Benteng Ketimbang jatuh?',
+      pilihan: ['Raden Inten II langsung gugur di benteng.',
+                'Raden Inten II dan pengikutnya melanjutkan perlawanan secara gerilya.',
+                'Raden Inten II baru dinobatkan sebagai penguasa.'],
+      benar: 1,
+      umpan: ['Coba ingat adegan keempat. Ia berhasil keluar dari Ketimbang. Silakan pilih lagi.',
+              'Tepat. Setelah Ketimbang jatuh, perjuangan berlanjut secara gerilya.',
+              'Penobatan berlangsung pada 1850, sebelum peristiwa di Ketimbang. Silakan pilih lagi.'],
+    },
+  ];
+  const judul = item('h3', 'Kuis — tiga pertanyaan');
+  judul.className = 'quiz-title';
+  box.append(judul);
+  const selesai = item('p', '');
+  selesai.className = 'quiz-done';
+  selesai.setAttribute('aria-live', 'polite');
+  const terjawabBenar = new Set();
+  soal.forEach((s, nomor) => {
+    const field = document.createElement('fieldset');
+    field.className = 'quiz';
+    field.append(item('legend', (nomor + 1) + '. ' + s.tanya));
+    const feedback = item('p', '');
+    feedback.setAttribute('aria-live', 'polite');
+    s.pilihan.forEach((pilihan, n) => {
+      const button = item('button', pilihan);
+      button.type = 'button';
+      button.setAttribute('aria-pressed', 'false');
+      button.onclick = () => {
+        field.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+        feedback.textContent = s.umpan[n];
+        if (n === s.benar) terjawabBenar.add(nomor); else terjawabBenar.delete(nomor);
+        selesai.textContent = terjawabBenar.size === soal.length
+          ? 'Semua pertanyaan terjawab benar. Kamu sudah mengikuti jejak Rajabasa sampai akhir.'
+          : '';
+      };
+      field.append(button);
+    });
+    field.append(feedback);
+    box.append(field);
   });
-  field.append(feedback);
-  box.append(field);
+  box.append(selesai);
 }
 // Mode baca juga bisa dipakai langsung dari ZIP setelah diekstrak, tanpa server.
 const latarBaca = isAR ? null : new Audio();

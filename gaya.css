@@ -8,3 +8,4 @@ html.a-fullscreen,html.a-fullscreen body{position:static!important;overflow:auto
 #form-url{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.8rem 0}
 
 .studio-link{color:#f4dfba;font-size:.93rem;padding:.5rem .2rem}.read-top{flex-wrap:wrap}.intro-links a:focus-visible,.controls-card button:focus-visible{outline:3px solid #f6c47f}
+.quiz-title{font-size:1.35rem;color:var(--forest);margin-top:1.4rem}.quiz-done{font-weight:700;color:var(--forest);margin:.8rem 0}
