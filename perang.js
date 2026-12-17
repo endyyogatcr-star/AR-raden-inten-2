@@ -8,6 +8,13 @@
  * pasir, pagar patah, tombak, puing, api, asap, bara, kabut gerilya)
  * lalu menempelkannya mengelilingi diorama yang sudah ada.
  *
+ * Scene 3 juga diisi PASUKAN yang bergerak (lihat prajurit() di bawah):
+ * pejuang Lampung bertahan di depan gerbang Ketimbang (tombak + perisai,
+ * komandan, awak meriam, pembawa bendera) menghadapi pasukan Belanda
+ * bersenapan yang berbaris maju dari sisi depan diorama. Figurnya
+ * miniatur low-poly berartikulasi (kaki/lengan berayun), bukan model
+ * realistis, agar ringan di ponsel dan selaras gaya diorama.
+ *
  * Scene 3 (indeks 2) "Saat Ketimbang jatuh"  -> pertempuran aktif
  * Scene 4 (indeks 3) "Seusai jatuhnya benteng" -> gerilya / pasca-tempur
  *
@@ -23,13 +30,14 @@ window.Perang = (() => {
     raf = requestAnimationFrame(tick);
     const t = now * 0.001, dt = Math.min(0.05, t - (last || t)); last = t;
     animated.forEach(entry => {
-      if (!entry.group.parent) { animated.delete(entry); return; }
+      if (entry.group.parent) entry.seen = true;
+      else if (entry.seen) { animated.delete(entry); return; }
       entry.update(t, dt);
     });
     if (!animated.size && raf) { cancelAnimationFrame(raf); raf = null; last = 0; }
   }
   function register(group, update) {
-    animated.add({ group, update });
+    animated.add({ group, update, seen: false });
     if (!raf) raf = requestAnimationFrame(tick);
   }
 
@@ -49,6 +57,12 @@ window.Perang = (() => {
     M.pasir = mat(T, 0x9a8560); M.batu = mat(T, 0x6f6a61); M.tanahGosong = mat(T, 0x241c15, { roughness: 1 });
     M.merah = mat(T, 0x8e2323, { side: T.DoubleSide }); M.kain = mat(T, 0x74644a, { side: T.DoubleSide });
     M.daunKering = mat(T, 0x5a5a33);
+    // pasukan: pejuang (baju tanah + ikat kepala merah) vs Belanda (seragam biru)
+    M.kulit = [0x8a5a3b, 0x9c6b45, 0xb08155].map(c => mat(T, c));
+    M.bajuPejuang = [0x7a3b2a, 0x6b4a2f, 0x5d5a33, 0x74452e].map(c => mat(T, c));
+    M.kainPinggang = mat(T, 0x8a6d3f); M.celanaPejuang = mat(T, 0x3f3428);
+    M.seragamBelanda = mat(T, 0x27395e); M.celanaBelanda = mat(T, 0xd8d2c4);
+    M.topiBelanda = mat(T, 0x1d1d22); M.taliSilang = mat(T, 0xe8e2d2);
     M.apiLuar = mat(T, 0xff6a1a, { emissive: 0xff5a00, emissiveIntensity: 2.2, transparent: true, opacity: 0.92 });
     M.apiDalam = mat(T, 0xffc93c, { emissive: 0xffb300, emissiveIntensity: 2.6, transparent: true, opacity: 0.95 });
     M.asap = mat(T, 0x55504c, { transparent: true, opacity: 0.34, depthWrite: false });
@@ -162,43 +176,291 @@ window.Perang = (() => {
     return g;
   }
 
+  // ---------- PASUKAN : figur miniatur berartikulasi ----------
+  // Tinggi figur ±0,38 satuan (sebelum diskala ±0,88 saat ditempatkan),
+  // sebanding figur Raden Inten II di scene 4/5 dan tinggi pagar benteng.
+  // Kaki & lengan adalah grup pivot di pinggul/bahu, jadi bisa berayun:
+  // rotation.x negatif = anggota badan bergerak ke depan (+Z lokal).
+  // Bagian-bagian yang bergerak bersama digabung jadi satu mesh berwarna
+  // verteks, sehingga satu prajurit hanya 6 mesh (ringan untuk AR ponsel).
+  const GEO = {};
+  function geo(T, kunci, buat) { return GEO[kunci] || (GEO[kunci] = buat()); }
+
+  // gabung(T, [{geo, bahan, x,y,z, rx,ry,rz, sx,sy,sz}, ...]) -> satu Mesh
+  function gabung(T, bagian) {
+    palette(T);
+    if (!M.pasukan) M.pasukan = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.04, flatShading: true });
+    let total = 0; const potongan = bagian.map(b => {
+      let g = b.geo.clone(); if (g.index) g = g.toNonIndexed();
+      const m = new T.Matrix4().compose(
+        new T.Vector3(b.x || 0, b.y || 0, b.z || 0),
+        new T.Quaternion().setFromEuler(new T.Euler(b.rx || 0, b.ry || 0, b.rz || 0)),
+        new T.Vector3(b.sx ?? 1, b.sy ?? 1, b.sz ?? 1));
+      g.applyMatrix4(m); total += g.attributes.position.count;
+      return { g, warna: b.bahan.color };
+    });
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+    let o = 0;
+    potongan.forEach(({ g, warna }) => {
+      pos.set(g.attributes.position.array, o * 3);
+      nor.set(g.attributes.normal.array, o * 3);
+      for (let i = 0; i < g.attributes.position.count; i++) {
+        col[(o + i) * 3] = warna.r; col[(o + i) * 3 + 1] = warna.g; col[(o + i) * 3 + 2] = warna.b;
+      }
+      o += g.attributes.position.count; g.dispose();
+    });
+    const hasil = new T.BufferGeometry();
+    hasil.setAttribute('position', new T.BufferAttribute(pos, 3));
+    hasil.setAttribute('normal', new T.BufferAttribute(nor, 3));
+    hasil.setAttribute('color', new T.BufferAttribute(col, 3));
+    return new T.Mesh(hasil, M.pasukan);
+  }
+
+  function prajurit(T, pihak, varian = 0, senjata = null) {
+    palette(T);
+    const pejuang = pihak === 'pejuang';
+    const kulit = M.kulit[varian % M.kulit.length];
+    const baju = pejuang ? M.bajuPejuang[varian % M.bajuPejuang.length] : M.seragamBelanda;
+    const celana = pejuang ? M.celanaPejuang : M.celanaBelanda;
+    const g = new T.Group(); const badan = new T.Group(); g.add(badan);
+    const G = {
+      kaki: geo(T, 'kaki', () => new T.CylinderGeometry(0.021, 0.016, 0.19, 7)),
+      alas: geo(T, 'alas', () => new T.BoxGeometry(0.035, 0.018, 0.07)),
+      lengan: geo(T, 'lengan', () => new T.CylinderGeometry(0.018, 0.014, 0.135, 7)),
+      tangan: geo(T, 'tangan', () => new T.SphereGeometry(0.017, 7, 6)),
+    };
+    const buatKaki = x => {
+      const pivot = new T.Group(); pivot.position.set(x, 0.19, 0);
+      pivot.add(gabung(T, [
+        { geo: G.kaki, bahan: celana, y: -0.095 },
+        { geo: G.alas, bahan: pejuang ? kulit : M.topiBelanda, y: -0.185, z: 0.014 },
+      ]));
+      return pivot;
+    };
+    const kakiKiri = buatKaki(-0.032), kakiKanan = buatKaki(0.032);
+    g.add(kakiKiri, kakiKanan);
+
+    const bagianBadan = [
+      { geo: geo(T, 'torso', () => new T.CylinderGeometry(0.047, 0.058, 0.145, 8)), bahan: baju, y: 0.262, sz: 0.74 },
+    ];
+    if (pejuang) { // kain pinggang + selempang merah
+      bagianBadan.push(
+        { geo: geo(T, 'kainPinggang', () => new T.CylinderGeometry(0.056, 0.076, 0.085, 8)), bahan: M.kainPinggang, y: 0.185 },
+        { geo: geo(T, 'selempang', () => new T.BoxGeometry(0.028, 0.17, 0.012)), bahan: M.merah, y: 0.27, z: 0.04, rz: 0.65 });
+    } else { // tali silang putih + sabuk
+      bagianBadan.push(
+        { geo: geo(T, 'selempang', () => new T.BoxGeometry(0.028, 0.17, 0.012)), bahan: M.taliSilang, y: 0.27, z: 0.04, rz: -0.65 },
+        { geo: geo(T, 'sabuk', () => new T.CylinderGeometry(0.06, 0.06, 0.028, 8)), bahan: M.topiBelanda, y: 0.2 });
+    }
+    badan.add(gabung(T, bagianBadan));
+
+    const kepala = new T.Group(); kepala.position.y = 0.335; badan.add(kepala);
+    const bagianKepala = [
+      { geo: geo(T, 'kepala', () => new T.SphereGeometry(0.039, 10, 8)), bahan: kulit, y: 0.028 },
+    ];
+    if (pejuang) { // ikat kepala merah + simpul di samping
+      bagianKepala.push(
+        { geo: geo(T, 'ikat', () => new T.CylinderGeometry(0.042, 0.043, 0.032, 10)), bahan: M.merah, y: 0.052 },
+        { geo: geo(T, 'simpul', () => new T.ConeGeometry(0.016, 0.05, 6)), bahan: M.merah, x: 0.045, y: 0.06, rz: -0.7 });
+    } else { // topi seragam bertepi
+      bagianKepala.push(
+        { geo: geo(T, 'topi', () => new T.CylinderGeometry(0.04, 0.043, 0.045, 10)), bahan: M.topiBelanda, y: 0.062 },
+        { geo: geo(T, 'tepiTopi', () => new T.CylinderGeometry(0.056, 0.056, 0.008, 12)), bahan: M.topiBelanda, y: 0.042 });
+    }
+    kepala.add(gabung(T, bagianKepala));
+
+    // Lengan + senjata digabung per lengan agar ikut ayunan pivot-nya.
+    const bagianKiri = [
+      { geo: G.lengan, bahan: baju, y: -0.0675 },
+      { geo: G.tangan, bahan: kulit, y: -0.14 },
+    ];
+    const bagianKanan = [
+      { geo: G.lengan, bahan: baju, y: -0.0675 },
+      { geo: G.tangan, bahan: kulit, y: -0.14 },
+    ];
+    if (senjata === 'tombak') {
+      bagianKanan.push(
+        { geo: geo(T, 'gagangTombak', () => new T.CylinderGeometry(0.006, 0.007, 0.48, 6)), bahan: M.kayu, y: -0.03, z: 0.01 },
+        { geo: geo(T, 'mataTombak', () => new T.ConeGeometry(0.014, 0.07, 6)), bahan: M.besi, y: 0.245, z: 0.01 });
+      bagianKiri.push( // perisai bundar di lengan kiri
+        { geo: geo(T, 'perisai', () => new T.CylinderGeometry(0.078, 0.078, 0.014, 14)), bahan: M.kayu, x: -0.015, y: -0.13, z: 0.035, rx: Math.PI / 2 },
+        { geo: geo(T, 'pusatPerisai', () => new T.SphereGeometry(0.024, 8, 6)), bahan: M.kuningan, x: -0.015, y: -0.13, z: 0.047 });
+    } else if (senjata === 'senapan') {
+      bagianKanan.push(
+        { geo: geo(T, 'larasSenapan', () => new T.CylinderGeometry(0.007, 0.007, 0.36, 6)), bahan: M.besi, y: -0.17, z: 0.12, rx: Math.PI / 2 - 0.5 },
+        { geo: geo(T, 'popor', () => new T.BoxGeometry(0.026, 0.045, 0.2)), bahan: M.kayuGelap, y: -0.1, z: 0.0, rx: -0.5 },
+        { geo: geo(T, 'bayonet', () => new T.ConeGeometry(0.008, 0.07, 5)), bahan: M.besi, y: -0.26, z: 0.3, rx: Math.PI / 2 - 0.5 });
+    } else if (senjata === 'keris') {
+      bagianKanan.push(
+        { geo: geo(T, 'keris', () => new T.ConeGeometry(0.013, 0.17, 5)), bahan: M.kuningan, y: -0.2, z: 0.01, rx: Math.PI, sz: 0.35 });
+    } else if (senjata === 'sodok') { // tongkat penyodok meriam
+      bagianKanan.push(
+        { geo: geo(T, 'sodok', () => new T.CylinderGeometry(0.007, 0.007, 0.42, 6)), bahan: M.kayu, y: -0.13, z: 0.16, rx: Math.PI / 2 - 0.15 });
+    }
+    const lenganKiri = new T.Group(); lenganKiri.position.set(-0.062, 0.315, 0);
+    lenganKiri.add(gabung(T, bagianKiri));
+    const lenganKanan = new T.Group(); lenganKanan.position.set(0.062, 0.315, 0);
+    lenganKanan.add(gabung(T, bagianKanan));
+    badan.add(lenganKiri, lenganKanan);
+
+    g.userData.parts = { badan, kepala, kakiKiri, kakiKanan, lenganKiri, lenganKanan };
+    return g;
+  }
+
+  /*
+   * Gerakan tiap peran. `dasar` = posisi/rotasi awal saat ditempatkan;
+   * gerakan dihitung dari waktu t + fase agar pasukan tidak serempak kaku.
+   */
+  function gerakkanPasukan(daftar, t) {
+    daftar.forEach(({ g, peran, fase, dasar }) => {
+      const { badan, kepala, kakiKiri, kakiKanan, lenganKiri, lenganKanan } = g.userData.parts;
+      const s = Math.sin(t * 2.2 + fase);
+      g.position.x = dasar.x; g.position.z = dasar.z; g.rotation.y = dasar.rotY;
+      if (peran === 'bertahan') { // kuda-kuda, tombak menusuk berkala, perisai terangkat
+        kakiKiri.rotation.x = -0.52 + s * 0.07; kakiKanan.rotation.x = 0.42 - s * 0.07;
+        badan.rotation.x = 0.14 + s * 0.04; badan.position.y = Math.abs(Math.sin(t * 2.2 + fase)) * 0.008;
+        lenganKanan.rotation.x = -0.92 + s * 0.3; lenganKanan.rotation.z = -0.12;
+        lenganKiri.rotation.x = -0.78 + Math.cos(t * 2.2 + fase) * 0.08; lenganKiri.rotation.z = 0.3;
+        kepala.rotation.y = Math.sin(t * 0.9 + fase) * 0.22;
+        g.position.z = dasar.z + s * 0.016; // maju-mundur seirama tusukan
+      } else if (peran === 'komandan') { // keris terangkat, memberi aba-aba
+        kakiKiri.rotation.x = -0.34; kakiKanan.rotation.x = 0.3;
+        badan.rotation.x = 0.06; badan.rotation.y = Math.sin(t * 0.8 + fase) * 0.14;
+        badan.position.y = Math.max(0, Math.sin(t * 1.7 + fase)) * 0.012;
+        lenganKanan.rotation.x = -2.45 + Math.sin(t * 1.7 + fase) * 0.28; lenganKanan.rotation.z = -0.25;
+        lenganKiri.rotation.x = -1.3 + Math.cos(t * 1.7 + fase) * 0.15; lenganKiri.rotation.z = 0.35;
+        kepala.rotation.y = Math.sin(t * 0.8 + fase) * 0.3;
+      } else if (peran === 'bendera') { // satu tangan memegang tiang, satu melambai
+        kakiKiri.rotation.x = -0.2; kakiKanan.rotation.x = 0.18;
+        badan.rotation.z = Math.sin(t * 1.4 + fase) * 0.05;
+        lenganKiri.rotation.x = -1.15; lenganKiri.rotation.z = 0.15;
+        lenganKanan.rotation.x = -2.6; lenganKanan.rotation.z = -0.5 + Math.sin(t * 3.4 + fase) * 0.4;
+        kepala.rotation.x = -0.18; // menengadah ke bendera
+      } else if (peran === 'maju') { // berbaris maju, senapan di tangan kanan
+        const langkah = Math.sin(t * 5.4 + fase);
+        kakiKiri.rotation.x = langkah * 0.68; kakiKanan.rotation.x = -langkah * 0.68;
+        lenganKiri.rotation.x = -langkah * 0.55; lenganKiri.rotation.z = 0.12;
+        lenganKanan.rotation.x = -0.62 + langkah * 0.07; lenganKanan.rotation.z = -0.1;
+        badan.rotation.x = 0.1; badan.rotation.y = langkah * 0.07;
+        badan.position.y = Math.abs(Math.cos(t * 5.4 + fase)) * 0.014;
+        kepala.rotation.y = Math.sin(t * 0.7 + fase) * 0.12;
+        // maju perlahan ke arah benteng lalu kembali (pingpong halus, tanpa lompat)
+        const maju = (Math.sin(t * 0.42 + fase * 0.35) * 0.5 + 0.5) * 0.09;
+        g.position.x = dasar.x + Math.sin(dasar.rotY) * maju;
+        g.position.z = dasar.z + Math.cos(dasar.rotY) * maju;
+      } else if (peran === 'meriam') { // awak meriam: mendorong / menyodok bergantian
+        const dorong = Math.sin(t * 1.9 + fase);
+        kakiKiri.rotation.x = -0.65 + dorong * 0.1; kakiKanan.rotation.x = 0.5 - dorong * 0.1;
+        badan.rotation.x = 0.38 + dorong * 0.09; badan.position.y = -0.015 + Math.abs(dorong) * 0.006;
+        lenganKanan.rotation.x = -1.05 + dorong * 0.26; lenganKanan.rotation.z = -0.08;
+        lenganKiri.rotation.x = -0.95 + dorong * 0.26; lenganKiri.rotation.z = 0.14;
+        kepala.rotation.x = 0.15;
+        g.position.x = dasar.x + Math.sin(dasar.rotY) * dorong * 0.018;
+        g.position.z = dasar.z + Math.cos(dasar.rotY) * dorong * 0.018;
+      }
+    });
+  }
+
   // ---------- SCENE 3 : pertempuran aktif di Benteng Ketimbang ----------
+  // Permukaan tanah diorama berada di y≈0,125 (di atas alas pameran),
+  // jadi pasukan & props yang "di dalam" adegan berdiri di ketinggian itu.
+  const TANAH = 0.125;
+
+  function kilatanMeriam(T) { // kilat + kepulan asap singkat di moncong
+    palette(T); const g = new T.Group();
+    const kilat = mesh(T, new T.ConeGeometry(0.07, 0.24, 8),
+      mat(T, 0xffc93c, { emissive: 0xffa200, emissiveIntensity: 3, transparent: true, opacity: 0 }), 0, 0, 0.1);
+    kilat.rotation.x = Math.PI / 2; g.add(kilat);
+    const asap = mesh(T, new T.SphereGeometry(0.09, 8, 6), M.asap.clone(), 0, 0.03, 0.22);
+    asap.material.opacity = 0; g.add(asap);
+    g.userData.update = (fase) => { // fase 0..1 dalam satu siklus tembakan
+      const ledak = Math.max(0, 1 - fase * 6);          // kilat sangat singkat
+      kilat.material.opacity = ledak * 0.95;
+      kilat.scale.setScalar(0.6 + (1 - ledak) * 0.9);
+      const kepul = Math.min(1, fase * 1.6);            // asap membesar & memudar
+      asap.scale.setScalar(0.5 + kepul * 1.7);
+      asap.position.z = 0.22 + kepul * 0.22;
+      asap.position.y = 0.03 + kepul * 0.1;
+      asap.material.opacity = 0.34 * Math.sin(Math.min(1, fase * 1.15) * Math.PI);
+    };
+    return g;
+  }
+
   function scene3(T) {
-    palette(T); const g = new T.Group(); const dinamis = [];
+    palette(T); const g = new T.Group(); const dinamis = []; const pasukan = [];
     g.add(tanahGosong(T, 1.02));
 
-    const c1 = meriam(T); c1.position.set(-0.78, 0, 0.52); c1.rotation.y = 0.7; g.add(c1);
-    const c2 = meriam(T); c2.position.set(0.82, 0, 0.42); c2.rotation.y = -0.9; c2.scale.setScalar(0.9); g.add(c2);
+    const c1 = meriam(T); c1.position.set(-0.8, TANAH, 0.34); c1.rotation.y = 0.55; g.add(c1);
+    const c2 = meriam(T); c2.position.set(0.82, TANAH, 0.3); c2.rotation.y = -0.65; c2.scale.setScalar(0.9); g.add(c2);
+    const kilat1 = kilatanMeriam(T); kilat1.position.set(0, 0.17, 0.26); c1.add(kilat1);
+    const kilat2 = kilatanMeriam(T); kilat2.position.set(0, 0.17, 0.26); c2.add(kilat2);
 
-    const s1 = karungPasir(T, 4); s1.position.set(-0.55, 0, 0.78); s1.rotation.y = 0.35; g.add(s1);
-    const s2 = karungPasir(T, 3); s2.position.set(0.6, 0, 0.74); s2.rotation.y = -0.3; g.add(s2);
+    const s1 = karungPasir(T, 4); s1.position.set(-0.46, TANAH, 0.42); s1.rotation.y = 0.16; g.add(s1);
+    const s2 = karungPasir(T, 3); s2.position.set(0.5, TANAH, 0.42); s2.rotation.y = -0.16; g.add(s2);
 
     const p1 = pagarPatah(T); p1.position.set(0, 0, -0.82); g.add(p1);
     const p2 = pagarPatah(T); p2.position.set(-0.88, 0, -0.3); p2.rotation.y = 1.1; p2.scale.setScalar(0.85); g.add(p2);
 
-    const t1 = tombak(T, 0.3); t1.position.set(0.34, 0, 0.62); g.add(t1);
-    const t2 = tombak(T, -0.2); t2.position.set(0.42, 0, 0.58); g.add(t2);
-    const perisai = mesh(T, new T.CylinderGeometry(0.11, 0.11, 0.02, 14), M.kayu, -0.3, 0.05, 0.66);
+    const t1 = tombak(T, 0.3); t1.position.set(-0.36, TANAH, 0.36); t1.scale.setScalar(0.62); g.add(t1);
+    const t2 = tombak(T, -0.2); t2.position.set(0.38, TANAH, 0.36); t2.scale.setScalar(0.62); g.add(t2);
+    const perisai = mesh(T, new T.CylinderGeometry(0.11, 0.11, 0.02, 14), M.kayu, -0.2, TANAH + 0.04, 0.5);
     perisai.rotation.set(1.25, 0, 0.4); g.add(perisai);
 
-    const b = bendera(T, M.merah); b.position.set(-0.18, 0, -0.62); g.add(b); dinamis.push(b);
+    const b = bendera(T, M.merah); b.position.set(-0.7, TANAH, 0.0); b.scale.setScalar(0.68); g.add(b); dinamis.push(b);
 
-    const a1 = apiDanAsap(T, 1.15, 8); a1.position.set(0.68, 0, -0.55); g.add(a1); dinamis.push(a1);
-    const a2 = apiDanAsap(T, 0.7, 6); a2.position.set(-0.72, 0, -0.62); g.add(a2); dinamis.push(a2);
+    const a1 = apiDanAsap(T, 1.15, 8); a1.position.set(0.68, TANAH, -0.42); g.add(a1); dinamis.push(a1);
+    const a2 = apiDanAsap(T, 0.7, 6); a2.position.set(-0.7, TANAH, -0.48); g.add(a2); dinamis.push(a2);
 
     g.add(puing(T, 8, 0.75));
     // cahaya perang: jingga dari api + langit lebih kelam terasa lewat lampu redup kemerahan
     const glow = new T.PointLight(0xff8a3a, 8, 4, 1.6); glow.position.set(0.5, 0.7, -0.4); g.add(glow);
 
+    // ----- PASUKAN -----
+    // Pejuang bertahan menghadap ke depan (+Z, ke arah penyerang & kamera);
+    // pasukan Belanda berbaris maju dari tepi depan menghadap gerbang (-Z).
+    let varian = 0;
+    const tempatkan = (pihak, peran, x, z, rotY, skala, senjata) => {
+      const p = prajurit(T, pihak, varian++, senjata);
+      p.position.set(x, TANAH, z); p.rotation.y = rotY; p.scale.setScalar(skala);
+      g.add(p);
+      pasukan.push({ g: p, peran, fase: pasukan.length * 1.37, dasar: { x, z, rotY } });
+      return p;
+    };
+    // Barisan pejuang di depan gerbang + komandan di tengah jalan masuk
+    tempatkan('pejuang', 'bertahan', -0.52, 0.24, 0.15, 0.88, 'tombak');
+    tempatkan('pejuang', 'bertahan', -0.26, 0.2, -0.1, 0.88, 'tombak');
+    tempatkan('pejuang', 'komandan', 0, 0.3, 0, 0.96, 'keris');
+    tempatkan('pejuang', 'bertahan', 0.26, 0.2, 0.1, 0.88, 'tombak');
+    tempatkan('pejuang', 'bertahan', 0.52, 0.24, -0.15, 0.88, 'tombak');
+    // Awak meriam di kedua sayap + pembawa bendera
+    tempatkan('pejuang', 'meriam', -0.67, 0.24, 0.55, 0.88, 'sodok');
+    tempatkan('pejuang', 'meriam', 0.65, 0.13, -0.65, 0.88, null);
+    tempatkan('pejuang', 'bendera', -0.59, 0.05, 0.25, 0.88, null);
+    // Pasukan Belanda berbaris maju bersenapan
+    tempatkan('belanda', 'maju', -0.44, 0.57, Math.PI - 0.12, 0.88, 'senapan');
+    tempatkan('belanda', 'maju', -0.15, 0.61, Math.PI + 0.06, 0.88, 'senapan');
+    tempatkan('belanda', 'maju', 0.15, 0.61, Math.PI - 0.06, 0.88, 'senapan');
+    tempatkan('belanda', 'maju', 0.44, 0.57, Math.PI + 0.12, 0.88, 'senapan');
+    gerakkanPasukan(pasukan, 0); // pose awal (juga untuk renderer kanvas cadangan)
+
+    const tenang = typeof matchMedia === 'function' &&
+      matchMedia('(prefers-reduced-motion: reduce)').matches;
     register(g, (t) => {
       dinamis.forEach(d => d.userData.update && d.userData.update(t));
+      if (!tenang) gerakkanPasukan(pasukan, t);
       if (b.userData.kain) { // kibaran bendera
         b.userData.kain.rotation.y = Math.sin(t * 3.2) * 0.28;
         b.userData.kain.scale.x = 1 + Math.sin(t * 4.1) * 0.05;
       }
-      // dentum meriam: getaran halus berkala pada grup props (bukan model utama)
-      const dentum = Math.max(0, Math.sin(t * 0.9)) ** 12;
+      // Meriam menembak bergantian: kilat di moncong + getaran halus dentum.
+      if (tenang) return;
+      const siklus = (t * 0.14) % 1; // satu tembakan tiap ±7 detik, bergantian
+      kilat1.userData.update(siklus < 0.5 ? siklus * 2 : 1);
+      kilat2.userData.update(siklus < 0.5 ? 1 : (siklus - 0.5) * 2);
+      const dentum = Math.max(0, 1 - Math.min(siklus, Math.abs(siklus - 0.5)) * 14);
       g.position.y = dentum * 0.008;
+      c1.position.z = 0.34 - (siklus < 0.5 ? dentum * 0.02 : 0); // hentakan mundur
+      c2.position.z = 0.3 - (siklus < 0.5 ? 0 : dentum * 0.02);
     });
     return g;
   }
