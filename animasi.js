@@ -131,7 +131,7 @@ window.Animasi = (() => {
 
     // Figur Raden Inten II adalah node terpisah di scene 2, 4, dan 5.
     let figur = null;
-    scene.traverse(o => { if (!figur && /^Figur Raden Inten/.test(o.name || '')) figur = o; });
+    scene.traverse(o => { if (!figur && /^Figur[ _]Raden[ _]Inten/.test(o.name || '')) figur = o; });
     const dasarFigur = figur && {
       y: figur.position.y, rotY: figur.rotation.y,
       skala: figur.scale.clone(),

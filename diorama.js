@@ -1,7 +1,42 @@
 'use strict';
 window.Pameran = (() => {
   const files = ['01-rajabasa', '02-raden-inten', '03-ketimbang', '04-perjalanan', '05-warisan'];
+  // Perkiraan ukuran .glb terkompresi (KB) untuk indikator progres muat.
+  const approxKB = [271, 471, 254, 658, 512];
   const initialYaw = [-.16, .06, -.20, -.16, .12];
+  // Cache byte model: adegan berikutnya di-preload saat narasi berjalan,
+  // jadi menekan Lanjut tidak lagi menunggu unduhan. Maksimal 2 model
+  // agar memori ponsel kelas bawah tidak terbebani.
+  const byteCache = new Map();
+  function urlModel(index) { return new URL('assets/model/' + files[index] + '.glb', location.href); }
+  function preload(index) {
+    if (byteCache.has(index)) return;
+    const pending = fetch(urlModel(index)).then(r => {
+      if (!r.ok) throw new Error('Gagal memuat ' + files[index]);
+      return r.arrayBuffer();
+    });
+    pending.catch(() => byteCache.delete(index));
+    byteCache.set(index, pending);
+    while (byteCache.size > 2) byteCache.delete(byteCache.keys().next().value);
+  }
+  async function fetchBytes(index, signal, onProgress) {
+    if (byteCache.has(index)) { const bytes = await byteCache.get(index); onProgress?.(100); return bytes; }
+    const response = await fetch(urlModel(index), {signal});
+    if (!response.ok) throw new Error('Gagal memuat ' + files[index]);
+    if (!response.body?.getReader || !onProgress) return response.arrayBuffer();
+    const total = Number(response.headers.get('content-length')) || approxKB[index] * 1024;
+    const reader = response.body.getReader(), chunks = []; let received = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value); received += value.length;
+      onProgress(Math.min(99, Math.round(received / total * 100)));
+    }
+    const bytes = new Uint8Array(received); let offset = 0;
+    chunks.forEach(c => { bytes.set(c, offset); offset += c.length; });
+    onProgress(100);
+    return bytes.buffer;
+  }
   function dispose(group) {
     if (!group) return;
     const geometry = new Set(), materials = new Set(), textures = new Set();
@@ -13,13 +48,17 @@ window.Pameran = (() => {
     textures.forEach(t => { t.dispose(); t.source?.data?.close?.(); });
     geometry.forEach(g => g.dispose());
   }
-  async function load(T, index, signal) {
-    const url = new URL('assets/model/' + files[index] + '.glb', location.href);
-    const response = await fetch(url, {signal});
-    if (!response.ok) throw new Error('Gagal memuat ' + files[index]);
-    const bytes = await response.arrayBuffer();
+  async function load(T, index, signal, onProgress) {
+    const url = urlModel(index);
+    const bytes = await fetchBytes(index, signal, onProgress);
     if (signal.aborted) throw new DOMException('Dibatalkan','AbortError');
-    const gltf = await new T.GLTFLoader().parseAsync(bytes, new URL('.',url).href);
+    const loader = new T.GLTFLoader();
+    // Model dikompresi Meshopt (9,6 MB -> 2,1 MB); decoder-nya di vendor/.
+    if (window.MeshoptDecoder) {
+      await window.MeshoptDecoder.ready;
+      loader.setMeshoptDecoder(window.MeshoptDecoder);
+    }
+    const gltf = await loader.parseAsync(bytes, new URL('.',url).href);
     if (signal.aborted) { dispose(gltf.scene); throw new DOMException('Dibatalkan','AbortError'); }
     const box = new T.Box3().setFromObject(gltf.scene);
     const size = box.getSize(new T.Vector3()), middle = box.getCenter(new T.Vector3());
@@ -47,10 +86,11 @@ window.Pameran = (() => {
     return outer;
   }
   function lighting(T, parent) {
-    const hemisphere = new T.HemisphereLight(0xfff4d9, 0xa4aea2, 1.7);
-    const key = new T.DirectionalLight(0xffeed3, 2.1);
+    // Kontras sedikit dinaikkan agar model tidak pucat di atas kartu/ruangan.
+    const hemisphere = new T.HemisphereLight(0xfff4d9, 0x8f9a8c, 1.45);
+    const key = new T.DirectionalLight(0xffeed3, 2.35);
     key.position.set(-3, 5, 4);
-    const rim = new T.DirectionalLight(0xf8dab0,.95);
+    const rim = new T.DirectionalLight(0xf8dab0,1.1);
     rim.position.set(4, 3, -3);
     parent.add(hemisphere, key, rim, key.target, rim.target);
   }
@@ -62,5 +102,5 @@ window.Pameran = (() => {
     const plane=new T.Mesh(new T.PlaneGeometry(3.05,2.1),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false}));
     plane.rotation.x=-Math.PI/2;plane.position.y=-.012;return plane;
   }
-  return {load,dispose,lighting,pedestalShadow,initialYaw};
+  return {load,preload,dispose,lighting,pedestalShadow,initialYaw};
 })();

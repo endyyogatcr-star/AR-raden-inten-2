@@ -8,7 +8,7 @@
   });
   let mode,engaged=false,ready=false,tracked=false, AR,anchor,renderer,world,camera,frame,stage,turn,object;
   let canvasGallery;
-  let modelRequest,modelSerial=0,runtimeSerial=0,raf,timer,lostTimer,viewYaw=0,elevation=.47,zoom=1,notice='',inScene=false;
+  let modelRequest,modelSerial=0,runtimeSerial=0,raf,timer,lostTimer,viewYaw=0,elevation=.47,zoom=1,notice='',inScene=false,loadPct=null,everTracked=false;
   const scripts=new Map();
   function script(src) {
     if(!scripts.has(src)) scripts.set(src,new Promise((resolve,reject)=>{
@@ -35,8 +35,8 @@
     $('aim').hidden=mode!=='ar'||tracked||!ready;
     if(notice)message(notice);
     else if(!ready)message(mode==='ar'?'Menyiapkan kamera…':'Menyiapkan ruang 3D…');
-    else if(!object)message('Memuat model 3D…');
-    else if(!visible)message('Arahkan kamera ke seluruh ilustrasi kartu.');
+    else if(!object)message(loadPct===null?'Memuat model 3D…':'Memuat model 3D… '+loadPct+'%');
+    else if(!visible)message(everTracked?'Kartu hilang dari pandangan. Arahkan lagi kamera ke seluruh kartu.':'Arahkan kamera ke seluruh kartu — jaga jarak sekitar 30 cm, cahaya cukup terang.');
     else message(mode==='ar'?'Kartu terbaca · Geser untuk memutar':'Geser untuk memutar model');
   }
   function resizeStudio() {
@@ -67,13 +67,17 @@
   }
   async function showModel() {
     const serial=++modelSerial;modelRequest?.abort();modelRequest=new AbortController();
-    clearModel();inScene=false;audio.select(active);notice='';
+    clearModel();inScene=false;audio.select(active);notice='';loadPct=0;
     viewYaw=Pameran.initialYaw[active];zoom=1;elevation=active===1?.19:.48;transform();synchronize();
     if(!turn)return;
     try {
-      const result=await Pameran.load(AFRAME.THREE,active,modelRequest.signal);
+      const result=await Pameran.load(AFRAME.THREE,active,modelRequest.signal,pct=>{loadPct=pct;synchronize();});
       if(serial!==modelSerial||!engaged){Pameran.dispose(result);return;}
-      object=result;turn.add(object);if(canvasGallery)canvasGallery.setModel(object);transform();synchronize();
+      object=result;loadPct=null;turn.add(object);if(canvasGallery)canvasGallery.setModel(object);transform();synchronize();
+      // Preload model adegan berikutnya selagi narasi berjalan.
+      const berikutnya=(active+1)%KISAH.length;
+      if(window.requestIdleCallback)requestIdleCallback(()=>Pameran.preload(berikutnya),{timeout:4000});
+      else setTimeout(()=>Pameran.preload(berikutnya),1500);
     } catch(e) {
       if(e.name==='AbortError'||serial!==modelSerial)return;
       notice='Model belum termuat. Ketuk Coba muat model.';synchronize();$('muat-ulang').hidden=false;
@@ -95,7 +99,7 @@
   }
   function tracking(value) {
     clearTimeout(lostTimer);
-    if(value){tracked=true;synchronize();return;}
+    if(value){tracked=true;everTracked=true;synchronize();return;}
     // Gaps of a few tracking frames must not repeatedly start the narration.
     lostTimer=setTimeout(()=>{tracked=false;synchronize();},350);
   }
@@ -103,7 +107,7 @@
     const T=AFRAME.THREE;
     AR=document.createElement('a-scene');
     for(const [key,value] of Object.entries({
-      embedded:'','mindar-image':'imageTargetSrc: assets/kartu.mind; autoStart: false; maxTrack: 1; uiLoading: no; uiScanning: no; uiError: no',
+      embedded:'','mindar-image':'imageTargetSrc: assets/kartu.mind; autoStart: false; maxTrack: 1; filterMinCF: 0.0005; filterBeta: 1000; warmupTolerance: 3; missTolerance: 8; uiLoading: no; uiScanning: no; uiError: no',
       renderer:'alpha: true; antialias: true; colorManagement: true; maxCanvasWidth: 1536; maxCanvasHeight: 1536',
       'vr-mode-ui':'enabled: false','xr-mode-ui':'enabled: false','device-orientation-permission-ui':'enabled: false',
     }))AR.setAttribute(key,value);
@@ -114,7 +118,7 @@
       if(!engaged)return;
       clearTimeout(timer);ready=true;
       frame=new T.Group();frame.rotation.x=Math.PI*.39;anchor.object3D.add(frame);
-      turn=new T.Group();frame.add(turn);Pameran.lighting(T,frame);
+      turn=new T.Group();frame.add(turn);Pameran.lighting(T,frame);turn.add(Pameran.pedestalShadow(T)); // bayangan kontak di atas kartu
       showModel();
     },{once:true});
     AR.addEventListener('arError',()=>fail('Kamera belum dapat diakses. Periksa izin kamera di browser, atau pilih Jelajah 3D tanpa kamera.'));
