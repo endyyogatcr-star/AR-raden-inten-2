@@ -3,6 +3,8 @@
   const host=$('panggung'), shell=$('theatre'), hud=$('hud'), setup=$('setup'), dialog=$('detail');
   const message=t=>{ if($('pesan').textContent!==t)$('pesan').textContent=t; };
   const audio = new TataSuara(state=>{
+    // Narasi Ketimbang selesai -> benteng rubuh, tersisa pasukan Belanda.
+    if(state==='narration-ended'&&active===2&&window.Perang)Perang.rubuhkan();
     $('izin-suara').hidden=state!=='blocked' && state!=='unavailable';
     $('izin-suara').textContent=state==='unavailable'?'Muat ulang suara adegan':'Ketuk untuk mengaktifkan suara';
   });
@@ -199,7 +201,7 @@
   $('ganti-mode').onclick=()=>goMode(mode==='ar'?'studio':'ar');
   $('zoom').onclick=()=>{zoom=zoom>1?1:1.42;transform();};
   $('izin-suara').onclick=()=>{audio.unlock().catch(()=>{});if(inScene)audio.replay();};
-  $('ulang-suara').onclick=()=>{audio.unlock().catch(()=>{});if(inScene)audio.replay();};
+  $('ulang-suara').onclick=()=>{audio.unlock().catch(()=>{});if(active===2&&window.Perang)Perang.bangunLagi();if(inScene)audio.replay();};
   $('mute').onclick=()=>{audio.unlock().catch(()=>{});audio.setMuted(!audio.muted);controls();};
   $('expand').onclick=async()=>{try{
     if(document.fullscreenElement)await document.exitFullscreen();

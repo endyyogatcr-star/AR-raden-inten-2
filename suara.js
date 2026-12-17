@@ -85,8 +85,16 @@ class TataSuara {
       if (!buffer) return;
       const loop = i === 1, delay = i === 0 ? narrationDelay : 0;
       const elapsed = Math.max(0, this.offset - delay);
-      if (!loop && elapsed >= buffer.duration) return;
+      if (!loop && elapsed >= buffer.duration) {
+        if (i === 0) this.notify('narration-ended');
+        return;
+      }
       const source = ctx.createBufferSource(), gain = ctx.createGain();
+      if (i === 0) source.onended = () => {
+        // hold() menaikkan serial & mematikan wanted sebelum stop(),
+        // jadi onended dari penghentian manual tidak lolos penjaga ini.
+        if (this.wanted && token === this.serial) this.notify('narration-ended');
+      };
       gain.gain.value = [1, .27, .40][i];
       source.buffer = buffer; source.loop = loop;
       source.connect(gain); gain.connect(this.volume);

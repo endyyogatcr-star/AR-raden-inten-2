@@ -25,6 +25,10 @@
 window.Perang = (() => {
   const animated = new Set();
   let raf = null, last = 0;
+  // Adegan 3 yang sedang tampil, agar kamera.js bisa memicu runtuhnya
+  // benteng saat narasi selesai (Perang.rubuhkan) dan mengembalikannya
+  // saat narasi diulang (Perang.bangunLagi).
+  let adegan3 = null;
 
   function tick(now) {
     raf = requestAnimationFrame(tick);
@@ -345,9 +349,22 @@ window.Perang = (() => {
         badan.position.y = Math.abs(Math.cos(t * 5.4 + fase)) * 0.014;
         kepala.rotation.y = Math.sin(t * 0.7 + fase) * 0.12;
         // maju perlahan ke arah benteng lalu kembali (pingpong halus, tanpa lompat)
-        const maju = (Math.sin(t * 0.42 + fase * 0.35) * 0.5 + 0.5) * 0.09;
+        const maju = (Math.sin(t * 0.42 + fase * 0.35) * 0.5 + 0.5) * 0.05;
         g.position.x = dasar.x + Math.sin(dasar.rotY) * maju;
         g.position.z = dasar.z + Math.cos(dasar.rotY) * maju;
+      } else if (peran === 'mundur') { // berlari menarik diri, senjata diturunkan
+        const langkah = Math.sin(t * 7 + fase);
+        kakiKiri.rotation.x = langkah * 0.8; kakiKanan.rotation.x = -langkah * 0.8;
+        lenganKiri.rotation.x = -langkah * 0.7; lenganKiri.rotation.z = 0.15;
+        lenganKanan.rotation.x = langkah * 0.7 - 0.3; lenganKanan.rotation.z = -0.15;
+        badan.rotation.x = 0.22; badan.position.y = Math.abs(Math.cos(t * 7 + fase)) * 0.018;
+        kepala.rotation.y = Math.sin(t * 1.3 + fase) * 0.35; // menoleh ke belakang
+      } else if (peran === 'jaga') { // berdiri menguasai benteng, senapan diturunkan
+        kakiKiri.rotation.x = -0.14; kakiKanan.rotation.x = 0.14;
+        badan.rotation.x = 0.03; badan.position.y = Math.sin(t * 1.6 + fase) * 0.004;
+        lenganKanan.rotation.x = -0.28 + Math.sin(t * 0.9 + fase) * 0.05; lenganKanan.rotation.z = -0.08;
+        lenganKiri.rotation.x = -0.12; lenganKiri.rotation.z = 0.12;
+        kepala.rotation.y = Math.sin(t * 0.55 + fase) * 0.55; // mengawasi sekeliling
       } else if (peran === 'meriam') { // awak meriam: mendorong / menyodok bergantian
         const dorong = Math.sin(t * 1.9 + fase);
         kakiKiri.rotation.x = -0.65 + dorong * 0.1; kakiKanan.rotation.x = 0.5 - dorong * 0.1;
@@ -390,23 +407,23 @@ window.Perang = (() => {
     palette(T); const g = new T.Group(); const dinamis = []; const pasukan = [];
     g.add(tanahGosong(T, 1.02));
 
-    const c1 = meriam(T); c1.position.set(-0.8, TANAH, 0.34); c1.rotation.y = 0.55; g.add(c1);
-    const c2 = meriam(T); c2.position.set(0.82, TANAH, 0.3); c2.rotation.y = -0.65; c2.scale.setScalar(0.9); g.add(c2);
+    const c1 = meriam(T); c1.position.set(-0.82, TANAH, 0.44); c1.rotation.y = 0.55; g.add(c1);
+    const c2 = meriam(T); c2.position.set(0.82, TANAH, 0.42); c2.rotation.y = -0.65; c2.scale.setScalar(0.9); g.add(c2);
     const kilat1 = kilatanMeriam(T); kilat1.position.set(0, 0.17, 0.26); c1.add(kilat1);
     const kilat2 = kilatanMeriam(T); kilat2.position.set(0, 0.17, 0.26); c2.add(kilat2);
 
-    const s1 = karungPasir(T, 4); s1.position.set(-0.46, TANAH, 0.42); s1.rotation.y = 0.16; g.add(s1);
-    const s2 = karungPasir(T, 3); s2.position.set(0.5, TANAH, 0.42); s2.rotation.y = -0.16; g.add(s2);
+    const s1 = karungPasir(T, 4); s1.position.set(-0.68, TANAH, 0.54); s1.rotation.y = 0.16; g.add(s1);
+    const s2 = karungPasir(T, 3); s2.position.set(0.68, TANAH, 0.54); s2.rotation.y = -0.16; g.add(s2);
 
     const p1 = pagarPatah(T); p1.position.set(0, 0, -0.82); g.add(p1);
     const p2 = pagarPatah(T); p2.position.set(-0.88, 0, -0.3); p2.rotation.y = 1.1; p2.scale.setScalar(0.85); g.add(p2);
 
-    const t1 = tombak(T, 0.3); t1.position.set(-0.36, TANAH, 0.36); t1.scale.setScalar(0.62); g.add(t1);
-    const t2 = tombak(T, -0.2); t2.position.set(0.38, TANAH, 0.36); t2.scale.setScalar(0.62); g.add(t2);
-    const perisai = mesh(T, new T.CylinderGeometry(0.11, 0.11, 0.02, 14), M.kayu, -0.2, TANAH + 0.04, 0.5);
+    const t1 = tombak(T, 0.3); t1.position.set(-0.36, TANAH, 0.5); t1.scale.setScalar(0.62); g.add(t1);
+    const t2 = tombak(T, -0.2); t2.position.set(0.38, TANAH, 0.5); t2.scale.setScalar(0.62); g.add(t2);
+    const perisai = mesh(T, new T.CylinderGeometry(0.11, 0.11, 0.02, 14), M.kayu, -0.2, TANAH + 0.04, 0.56);
     perisai.rotation.set(1.25, 0, 0.4); g.add(perisai);
 
-    const b = bendera(T, M.merah); b.position.set(-0.7, TANAH, 0.0); b.scale.setScalar(0.68); g.add(b); dinamis.push(b);
+    const b = bendera(T, M.merah); b.position.set(-0.72, TANAH, 0.3); b.scale.setScalar(0.68); g.add(b); dinamis.push(b);
 
     const a1 = apiDanAsap(T, 1.15, 8); a1.position.set(0.68, TANAH, -0.42); g.add(a1); dinamis.push(a1);
     const a2 = apiDanAsap(T, 0.7, 6); a2.position.set(-0.7, TANAH, -0.48); g.add(a2); dinamis.push(a2);
@@ -414,6 +431,24 @@ window.Perang = (() => {
     g.add(puing(T, 8, 0.75));
     // cahaya perang: jingga dari api + langit lebih kelam terasa lewat lampu redup kemerahan
     const glow = new T.PointLight(0xff8a3a, 8, 4, 1.6); glow.position.set(0.5, 0.7, -0.4); g.add(glow);
+
+    // Palisade prosedural tepat di depan pagar model (garis z≈0,27):
+    // tiang-tiang inilah yang rubuh satu per satu di akhir narasi.
+    const tiangPagar = [];
+    for (let i = 0; i <= 30; i++) {
+      const x = -0.87 + i * 0.058;
+      if (Math.abs(x) < 0.14) continue; // celah gerbang di tengah
+      const pivot = new T.Group();
+      pivot.position.set(x, TANAH, 0.27 + Math.sin(i * 2.7) * 0.006);
+      const h = 0.3 + ((i * 37) % 10) / 10 * 0.07;
+      const tiang = mesh(T, new T.CylinderGeometry(0.02, 0.026, h, 7),
+        i % 4 === 0 ? M.gosong : M.kayu, 0, h / 2, 0);
+      const ujung = mesh(T, new T.ConeGeometry(0.02, 0.06, 7),
+        i % 4 === 0 ? M.gosong : M.kayu, 0, h + 0.03, 0);
+      pivot.add(tiang, ujung);
+      pivot.userData = { urutan: Math.abs(x) / 0.87, arah: i % 3 === 0 ? -1 : 1, miring: Math.sin(i * 5.1) * 0.35 };
+      g.add(pivot); tiangPagar.push(pivot);
+    }
 
     // ----- PASUKAN -----
     // Pejuang bertahan menghadap ke depan (+Z, ke arah penyerang & kamera);
@@ -423,19 +458,19 @@ window.Perang = (() => {
       const p = prajurit(T, pihak, varian++, senjata);
       p.position.set(x, TANAH, z); p.rotation.y = rotY; p.scale.setScalar(skala);
       g.add(p);
-      pasukan.push({ g: p, peran, fase: pasukan.length * 1.37, dasar: { x, z, rotY } });
+      pasukan.push({ g: p, pihak, peran, fase: pasukan.length * 1.37, skala, dasar: { x, z, rotY }, asal: { x, z, rotY } });
       return p;
     };
     // Barisan pejuang di depan gerbang + komandan di tengah jalan masuk
-    tempatkan('pejuang', 'bertahan', -0.52, 0.24, 0.15, 0.88, 'tombak');
-    tempatkan('pejuang', 'bertahan', -0.26, 0.2, -0.1, 0.88, 'tombak');
-    tempatkan('pejuang', 'komandan', 0, 0.3, 0, 0.96, 'keris');
-    tempatkan('pejuang', 'bertahan', 0.26, 0.2, 0.1, 0.88, 'tombak');
-    tempatkan('pejuang', 'bertahan', 0.52, 0.24, -0.15, 0.88, 'tombak');
+    tempatkan('pejuang', 'bertahan', -0.52, 0.4, 0.15, 0.88, 'tombak');
+    tempatkan('pejuang', 'bertahan', -0.26, 0.38, -0.1, 0.88, 'tombak');
+    tempatkan('pejuang', 'komandan', 0, 0.46, 0, 0.96, 'keris');
+    tempatkan('pejuang', 'bertahan', 0.26, 0.38, 0.1, 0.88, 'tombak');
+    tempatkan('pejuang', 'bertahan', 0.52, 0.4, -0.15, 0.88, 'tombak');
     // Awak meriam di kedua sayap + pembawa bendera
-    tempatkan('pejuang', 'meriam', -0.67, 0.24, 0.55, 0.88, 'sodok');
-    tempatkan('pejuang', 'meriam', 0.65, 0.13, -0.65, 0.88, null);
-    tempatkan('pejuang', 'bendera', -0.59, 0.05, 0.25, 0.88, null);
+    tempatkan('pejuang', 'meriam', -0.68, 0.36, 0.55, 0.88, 'sodok');
+    tempatkan('pejuang', 'meriam', 0.68, 0.34, -0.65, 0.88, null);
+    tempatkan('pejuang', 'bendera', -0.62, 0.34, 0.25, 0.88, null);
     // Pasukan Belanda berbaris maju bersenapan
     tempatkan('belanda', 'maju', -0.44, 0.57, Math.PI - 0.12, 0.88, 'senapan');
     tempatkan('belanda', 'maju', -0.15, 0.61, Math.PI + 0.06, 0.88, 'senapan');
@@ -445,22 +480,81 @@ window.Perang = (() => {
 
     const tenang = typeof matchMedia === 'function' &&
       matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const halus = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    const keadaan = { mulai: null };
+    adegan3 = {
+      rubuhkan() { if (keadaan.mulai === null) keadaan.mulai = -1; },
+      bangunLagi() {
+        keadaan.mulai = null;
+        pasukan.forEach(p => {
+          p.dasar = { ...p.asal }; p.peranAktif = null;
+          p.g.scale.setScalar(p.skala); p.g.visible = true;
+        });
+        tiangPagar.forEach(pv => { pv.rotation.set(0, 0, 0); pv.position.y = TANAH; });
+        b.rotation.z = 0; b.position.y = TANAH;
+        a1.scale.setScalar(1); a2.scale.setScalar(1);
+      },
+    };
+    // Urutan runtuh (±7 detik) setelah narasi selesai:
+    // meriam membombardir -> palisade rubuh dari gerbang ke sayap ->
+    // bendera jatuh, pejuang menarik diri & menghilang ke hutan ->
+    // pasukan Belanda masuk dan berjaga, hanya mereka yang tersisa.
+    function urutanRubuh(t) {
+      if (keadaan.mulai === -1) keadaan.mulai = t;
+      const p = tenang ? 1 : Math.min(1, (t - keadaan.mulai) / 7);
+      tiangPagar.forEach(pv => {
+        const lokal = halus((p - 0.08 - pv.userData.urutan * 0.3) / 0.25);
+        pv.rotation.x = pv.userData.arah * lokal * 1.42;
+        pv.rotation.z = pv.userData.miring * lokal;
+        pv.position.y = TANAH - lokal * 0.02;
+      });
+      const benderaJatuh = halus((p - 0.3) / 0.3);
+      b.rotation.z = -benderaJatuh * 1.35;
+      pasukan.forEach((ps, i) => {
+        if (ps.pihak === 'pejuang') {
+          const tunda = ps.peran === 'komandan' ? 0.42 : 0.3 + (i % 4) * 0.04;
+          const q = halus((p - tunda) / 0.45);
+          const tanda = ps.asal.x < 0 ? -1 : 1;
+          ps.peranAktif = q > 0.02 && q < 0.98 ? 'mundur' : ps.peran;
+          ps.dasar.x = ps.asal.x + tanda * q * 0.62;
+          ps.dasar.z = ps.asal.z - q * 0.3;
+          ps.dasar.rotY = ps.asal.rotY + q * (tanda * 2.2);
+          const hilang = halus((q - 0.62) / 0.38);
+          ps.g.scale.setScalar(Math.max(0.001, ps.skala * (1 - hilang)));
+          ps.g.visible = hilang < 1;
+        } else {
+          const q = halus((p - 0.35) / 0.5);
+          ps.peranAktif = q >= 0.98 ? 'jaga' : 'maju';
+          ps.dasar.x = ps.asal.x * (1 - q * 0.3);
+          ps.dasar.z = ps.asal.z - q * 0.42;
+          ps.dasar.rotY = ps.asal.rotY * (1 - q) + Math.PI * q;
+        }
+      });
+      const apiBesar = 1 + Math.sin(Math.min(1, p * 1.4) * Math.PI) * 0.55;
+      a1.scale.setScalar(apiBesar); a2.scale.setScalar(apiBesar);
+      return p;
+    }
     register(g, (t) => {
       dinamis.forEach(d => d.userData.update && d.userData.update(t));
-      if (!tenang) gerakkanPasukan(pasukan, t);
+      const pRubuh = keadaan.mulai === null ? null : urutanRubuh(t);
+      if (!tenang) gerakkanPasukan(pasukan.map(ps =>
+        ps.peranAktif ? { ...ps, peran: ps.peranAktif } : ps), t);
+      else if (pRubuh !== null) gerakkanPasukan(pasukan.map(ps =>
+        ps.peranAktif ? { ...ps, peran: ps.peranAktif } : ps), 0);
       if (b.userData.kain) { // kibaran bendera
         b.userData.kain.rotation.y = Math.sin(t * 3.2) * 0.28;
         b.userData.kain.scale.x = 1 + Math.sin(t * 4.1) * 0.05;
       }
       // Meriam menembak bergantian: kilat di moncong + getaran halus dentum.
       if (tenang) return;
-      const siklus = (t * 0.14) % 1; // satu tembakan tiap ±7 detik, bergantian
+      const bombardir = pRubuh !== null && pRubuh < 0.22;
+      const siklus = (t * (bombardir ? 0.85 : 0.14)) % 1; // bombardir cepat saat benteng rubuh
       kilat1.userData.update(siklus < 0.5 ? siklus * 2 : 1);
       kilat2.userData.update(siklus < 0.5 ? 1 : (siklus - 0.5) * 2);
       const dentum = Math.max(0, 1 - Math.min(siklus, Math.abs(siklus - 0.5)) * 14);
-      g.position.y = dentum * 0.008;
-      c1.position.z = 0.34 - (siklus < 0.5 ? dentum * 0.02 : 0); // hentakan mundur
-      c2.position.z = 0.3 - (siklus < 0.5 ? 0 : dentum * 0.02);
+      g.position.y = dentum * (bombardir ? 0.02 : 0.008);
+      c1.position.z = 0.44 - (siklus < 0.5 ? dentum * 0.02 : 0); // hentakan mundur
+      c2.position.z = 0.42 - (siklus < 0.5 ? 0 : dentum * 0.02);
     });
     return g;
   }
@@ -520,5 +614,9 @@ window.Perang = (() => {
     if (index === 3) return scene4(T);
     return null;
   }
-  return { buat };
+  return {
+    buat,
+    rubuhkan() { if (adegan3) adegan3.rubuhkan(); },
+    bangunLagi() { if (adegan3) adegan3.bangunLagi(); },
+  };
 })();
